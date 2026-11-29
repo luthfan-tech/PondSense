@@ -165,6 +165,7 @@ Every step of the design, modeling, and coding journey is documented day by day:
 - [Day 9: 18650 Battery Cradle Geometry & Python Telemetry Bridge](docs/daily-logs/Day-09.md)
 - [Day 10: Flask REST API Server & Farmer Mobile Web Dashboard](docs/daily-logs/Day-10.md)
 - [Day 11: Telegram Emergency Alert Engine & Automated Test Suite](docs/daily-logs/Day-11.md)
+- [Day 12: Watertight 3D Printing Specifications & Slicing Toolpaths](docs/daily-logs/Day-12.md)
 - *Upcoming logs committed daily.*
 
 ---
