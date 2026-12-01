@@ -167,6 +167,7 @@ Every step of the design, modeling, and coding journey is documented day by day:
 - [Day 11: Telegram Emergency Alert Engine & Automated Test Suite](docs/daily-logs/Day-11.md)
 - [Day 12: Watertight 3D Printing Specifications & Slicing Toolpaths](docs/daily-logs/Day-12.md)
 - [Day 13: Electrical Schematics & Power Management Circuitry](docs/daily-logs/Day-13.md)
+- [Day 14: Mid-Project Comprehensive Systems Review & Technical Audit](docs/daily-logs/Day-14.md)
 - *Upcoming logs committed daily.*
 
 ---
