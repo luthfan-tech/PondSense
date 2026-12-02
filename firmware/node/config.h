@@ -59,3 +59,9 @@ struct BuoyTelemetryPacket {
 // ==========================================
 #define SAMPLE_INTERVAL_NORMAL_SEC  120  // 2 minutes during normal daytime
 #define SAMPLE_INTERVAL_NIGHT_SEC   60   // 1 minute during 2AM - 6AM hypoxia hazard window
+
+// ==========================================
+// 6. Site Environmental Constants (DO Model)
+// ==========================================
+#define POND_SALINITY_PPT           0.0f // 0.0 for freshwater (Rohu/Catla), 15.0-25.0 for brackish shrimp
+#define POND_ALTITUDE_METERS        0.0f // Site elevation above sea level (e.g., 920.0 for Bengaluru)

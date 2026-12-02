@@ -1,6 +1,7 @@
 /**
  * @file node.ino
- * @brief PondSense Buoy Node - Master Firmware with LoRa 865MHz & Deep Sleep
+ * @brief PondSense Buoy Node - Master Firmware with 3-Point pH Calibration,
+ *        Compensated DO Solubility, LoRa 865MHz & Deep Sleep
  * @project PondSense (Open-Source Aquaculture Water Quality Buoy)
  * @author Luthfan
  */
@@ -22,6 +23,29 @@ RTC_DATA_ATTR uint32_t bootSequence = 0;
 
 // Telemetry state
 BuoyTelemetryPacket packet;
+
+void checkSerialCalibrationWindow(float currentTempC) {
+    // Brief 1.5s window on boot for benchtop pH buffer calibration via USB Serial
+    // Commands: CAL4 (4.01), CAL7 (6.86), CAL9 (9.18), CALRESET
+    unsigned long startMs = millis();
+    if (Serial.available() == 0) {
+        delay(200);
+    }
+    while (Serial.available() > 0 || (millis() - startMs < 1500 && Serial.available() > 0)) {
+        String cmd = Serial.readStringUntil('\n');
+        cmd.trim();
+        cmd.toUpperCase();
+        if (cmd == "CAL4") {
+            phSensor.calibrateBuffer(PHSensor::BUFFER_ACID_PH, currentTempC);
+        } else if (cmd == "CAL7") {
+            phSensor.calibrateBuffer(PHSensor::BUFFER_NEUTRAL_PH, currentTempC);
+        } else if (cmd == "CAL9") {
+            phSensor.calibrateBuffer(PHSensor::BUFFER_ALKALINE_PH, currentTempC);
+        } else if (cmd == "CALRESET") {
+            phSensor.resetCalibration();
+        }
+    }
+}
 
 void enterDeepSleep(uint32_t sleepSeconds) {
     Serial.printf("[POWER] Gating off sensor power rail on GPIO %d\n", PIN_SENSOR_POWER);
@@ -45,7 +69,7 @@ void setup() {
     bootSequence++;
 
     Serial.println(F("\n========================================"));
-    Serial.printf(  " PondSense Buoy Node v1.2 (Boot #%lu)  \n", bootSequence);
+    Serial.printf(  " PondSense Buoy Node v1.3 (Boot #%lu)  \n", bootSequence);
     Serial.println(F(" Indian 865 MHz ISM Telemetry System   "));
     Serial.println(F("========================================"));
 
@@ -58,7 +82,7 @@ void setup() {
     // Warm-up delay for analog sensors to stabilize after cold boot (300 ms)
     delay(300);
 
-    // 2. Initialize Hardware Peripherals
+    // 2. Initialize Hardware Peripherals (loads NVS pH calibration automatically)
     tempSensor.begin();
     phSensor.begin();
     turbiditySensor.begin();
@@ -68,14 +92,19 @@ void setup() {
     packet.node_id = 0x01; // Node #1 (Pond #1)
     packet.message_id = bootSequence;
 
-    // 4. Sample Sensors
-    Serial.println(F("\n--- Sampling Water Quality Sensors ---"));
-    
-    // Read DS18B20 1-Wire Digital Temperature
+    // 4. Read Water Temperature & Check Optional Benchtop Calibration Commands
     packet.water_temp_c = tempSensor.readTemperatureC();
-    float max_do_sat = tempSensor.calculateMaxDOSaturation(packet.water_temp_c);
-    
-    // Read pH with dynamic temperature compensation
+    checkSerialCalibrationWindow(packet.water_temp_c);
+
+    // 5. Sample Water Quality Sensors
+    Serial.println(F("\n--- Sampling Water Quality Sensors ---"));
+
+    // Compute Dissolved Oxygen saturation compensated for temperature, salinity, and altitude
+    float max_do_sat = tempSensor.calculateCompensatedDOSaturation(
+        packet.water_temp_c, POND_SALINITY_PPT, POND_ALTITUDE_METERS
+    );
+
+    // Read 3-point calibrated pH with dynamic Nernst temperature compensation
     packet.ph_value = phSensor.readPH(packet.water_temp_c);
 
     // Read Turbidity in NTU
@@ -85,30 +114,29 @@ void setup() {
     int raw_bat = analogRead(PIN_BATTERY_SENSE);
     packet.battery_voltage = (raw_bat / 4095.0f) * 3.3f * 2.0f;
 
-    // Dissolved Oxygen: Estimate based on Benson-Krause saturation model
-    packet.dissolved_oxygen = 0.85f * max_do_sat; 
+    // Dissolved Oxygen: Estimate based on compensated Benson-Krause saturation model
+    packet.dissolved_oxygen = 0.85f * max_do_sat;
 
-    // 5. Print Serial Diagnostics
+    // 6. Print Serial Diagnostics
     Serial.printf("Node ID:      0x%02X\n", packet.node_id);
     Serial.printf("Packet #:     %lu\n", packet.message_id);
     Serial.printf("Water Temp:   %.2f °C\n", packet.water_temp_c);
-    Serial.printf("Max DO Sat:   %.2f mg/L (at %.1f °C)\n", max_do_sat, packet.water_temp_c);
+    Serial.printf("Max DO Sat:   %.2f mg/L (%.1f ppt, %.0f m)\n",
+                  max_do_sat, POND_SALINITY_PPT, POND_ALTITUDE_METERS);
     Serial.printf("pH Level:     %.2f (Voltage: %.3f V)\n", packet.ph_value, phSensor.getFilteredVoltage());
     Serial.printf("Turbidity:    %.1f NTU [%s]\n", packet.turbidity_ntu, turbiditySensor.getWaterClarityStatus(packet.turbidity_ntu));
     Serial.printf("DO Level:     %.2f mg/L\n", packet.dissolved_oxygen);
     Serial.printf("Battery:      %.2f V\n", packet.battery_voltage);
 
-    // 6. Transmit Binary Telemetry Packet via LoRa (865.0 MHz)
+    // 7. Transmit Binary Telemetry Packet via LoRa (865.0 MHz)
     bool txOk = loraRadio.transmitTelemetry(packet);
     if (txOk) {
-        // Flash Status LED to indicate successful RF transmission
         digitalWrite(PIN_STATUS_LED, HIGH);
         delay(80);
         digitalWrite(PIN_STATUS_LED, LOW);
     }
 
-    // 7. Dynamic Sleep Scheduling
-    // If battery is low (< 3.4V), increase sleep duration to preserve cell life
+    // 8. Dynamic Sleep Scheduling
     uint32_t sleepInterval = SAMPLE_INTERVAL_NORMAL_SEC;
     if (packet.battery_voltage < 3.4f) {
         Serial.println(F("[POWER] Battery low (< 3.4V). Extending sleep interval to 10 minutes."));

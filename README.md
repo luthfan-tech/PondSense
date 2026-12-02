@@ -168,6 +168,7 @@ Every step of the design, modeling, and coding journey is documented day by day:
 - [Day 12: Watertight 3D Printing Specifications & Slicing Toolpaths](docs/daily-logs/Day-12.md)
 - [Day 13: Electrical Schematics & Power Management Circuitry](docs/daily-logs/Day-13.md)
 - [Day 14: Mid-Project Comprehensive Systems Review & Technical Audit](docs/daily-logs/Day-14.md)
+- [Day 15: Multi-Point pH Calibration (NVS) & Salinity/Altitude DO Compensation](docs/daily-logs/Day-15.md)
 - *Upcoming logs committed daily.*
 
 ---

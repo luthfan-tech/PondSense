@@ -1,8 +1,8 @@
 """
 Unit tests for PondSense embedded algorithms and mathematical models:
 - CRC16-CCITT integrity verification
-- Benson-Krause Dissolved Oxygen solubility calculation
-- Nernst temperature-compensated pH slope calculation
+- Benson-Krause Dissolved Oxygen solubility (temperature, salinity, altitude)
+- Nernst temperature-compensated & 3-point piecewise pH calibration
 - TS-300B optical turbidity polynomial transfer curve
 """
 
@@ -20,15 +20,47 @@ def calculate_crc16(data: bytes) -> int:
                 crc = (crc << 1) & 0xFFFF
     return crc
 
-def benson_krause_do_saturation(temp_c: float) -> float:
-    """Calculates max dissolved oxygen saturation in fresh water at 1 atm."""
-    sat = 14.652 - (0.41022 * temp_c) + (0.007991 * (temp_c ** 2)) - (0.000077774 * (temp_c ** 3))
-    return max(0.0, sat)
+def benson_krause_do_saturation(temp_c: float, salinity_ppt: float = 0.0, altitude_m: float = 0.0) -> float:
+    """Calculates max dissolved oxygen saturation compensated for temperature, salinity, and altitude."""
+    fresh_sat = 14.652 - (0.41022 * temp_c) + (0.007991 * (temp_c ** 2)) - (0.000077774 * (temp_c ** 3))
+    fresh_sat = max(0.0, fresh_sat)
+
+    tk = temp_c + 273.15
+    salinity_exp = -salinity_ppt * (0.017674 - (10.754 / tk) + (2140.7 / (tk ** 2)))
+    salinity_factor = math.exp(salinity_exp)
+
+    clamped_alt = max(0.0, altitude_m)
+    pressure_atm = (1.0 - (2.25577e-5 * clamped_alt)) ** 5.25588
+
+    return max(0.0, fresh_sat * salinity_factor * pressure_atm)
 
 def nernst_ph_slope(temp_c: float) -> float:
     """Calculates theoretical Nernst slope in mV per pH unit."""
     temp_k = temp_c + 273.15
     return -0.1984 * temp_k
+
+def three_point_ph_convert(
+    voltage: float,
+    water_temp_c: float,
+    v_acid: float = 1.669,
+    v_neutral: float = 1.500,
+    v_alkaline: float = 1.363,
+    cal_temp_c: float = 25.0,
+) -> float:
+    """Mirrors PHSensor::voltageToPH 3-point piecewise Nernst calibration model."""
+    slope_acid_25 = ((v_acid - v_neutral) * 1000.0) / (4.01 - 6.86)
+    slope_alk_25 = ((v_alkaline - v_neutral) * 1000.0) / (9.18 - 6.86)
+
+    if abs(slope_acid_25) < 10.0:
+        slope_acid_25 = -59.16
+    if abs(slope_alk_25) < 10.0:
+        slope_alk_25 = -59.16
+
+    temp_scale = (water_temp_c + 273.15) / (cal_temp_c + 273.15)
+    active_slope = (slope_acid_25 if voltage >= v_neutral else slope_alk_25) * temp_scale
+
+    ph = 6.86 + ((voltage - v_neutral) * 1000.0) / active_slope
+    return max(0.0, min(14.0, ph))
 
 def ts300b_ntu(voltage: float) -> float:
     """Converts optical sensor voltage into Nephelometric Turbidity Units."""
@@ -54,17 +86,34 @@ class TestTelemetryAlgorithms(unittest.TestCase):
         sat_20c = benson_krause_do_saturation(20.0)
         sat_30c = benson_krause_do_saturation(30.0)
 
-        # Standard aquatic benchmarks
         self.assertAlmostEqual(sat_0c, 14.65, delta=0.1)
         self.assertAlmostEqual(sat_20c, 9.09, delta=0.2)
         self.assertAlmostEqual(sat_30c, 7.56, delta=0.2)
         self.assertGreater(sat_0c, sat_20c)
         self.assertGreater(sat_20c, sat_30c)
 
+    def test_do_salinity_and_altitude_compensation(self):
+        """Salinity and elevation both reduce dissolved oxygen saturation capacity."""
+        fresh_sea_level = benson_krause_do_saturation(28.0, salinity_ppt=0.0, altitude_m=0.0)
+        brackish_sea_level = benson_krause_do_saturation(28.0, salinity_ppt=20.0, altitude_m=0.0)
+        fresh_highland = benson_krause_do_saturation(28.0, salinity_ppt=0.0, altitude_m=920.0)
+
+        # Brackish 20 ppt holds ~10-12% less O2 than freshwater at 28C
+        self.assertLess(brackish_sea_level, fresh_sea_level * 0.92)
+        # 920m altitude (~0.896 atm) lowers saturation proportionally
+        self.assertAlmostEqual(fresh_highland / fresh_sea_level, 0.896, delta=0.01)
+
     def test_nernst_slope_scaling(self):
         """At 25C (298.15K), ideal Nernst slope is approximately -59.16 mV/pH unit."""
         slope_25c = nernst_ph_slope(25.0)
         self.assertAlmostEqual(slope_25c, -59.15, delta=0.1)
+
+    def test_three_point_ph_calibration_exact_hits(self):
+        """Aged asymmetric probe voltages must map cleanly to 4.01, 6.86, and 9.18 buffers."""
+        v_acid, v_neut, v_alk = 1.710, 1.545, 1.420  # Shifted & asymmetric real-world probe
+        self.assertAlmostEqual(three_point_ph_convert(v_acid, 25.0, v_acid, v_neut, v_alk), 4.01, places=2)
+        self.assertAlmostEqual(three_point_ph_convert(v_neut, 25.0, v_acid, v_neut, v_alk), 6.86, places=2)
+        self.assertAlmostEqual(three_point_ph_convert(v_alk, 25.0, v_acid, v_neut, v_alk), 9.18, places=2)
 
     def test_turbidity_clear_water(self):
         """In clear water (> 2.5V), NTU should be 0."""

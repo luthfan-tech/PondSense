@@ -1,6 +1,6 @@
 /**
  * @file temp_sensor.h
- * @brief DS18B20 1-Wire Digital Water Temperature Driver
+ * @brief DS18B20 1-Wire Digital Water Temperature Driver & Multi-Factor DO Solubility Model
  * @project PondSense
  */
 
@@ -9,6 +9,7 @@
 #include <Arduino.h>
 #include <OneWire.h>
 #include <DallasTemperature.h>
+#include <math.h>
 #include "config.h"
 
 class WaterTempSensor {
@@ -44,13 +45,33 @@ public:
 
     /**
      * @brief Computes maximum theoretical Dissolved Oxygen saturation in fresh water (mg/L)
-     *        Based on the Benson-Krause temperature solubility equation at standard 1 atm.
+     *        at standard 1 atm sea-level pressure and 0 ppt salinity.
      */
     float calculateMaxDOSaturation(float tempC) {
-        float tk = tempC + 273.15f;
-        // Approximation: DO_sat (mg/L) = 14.652 - 0.41022*T + 0.007991*T^2 - 0.000077774*T^3
         float sat = 14.652f - (0.41022f * tempC) + (0.007991f * tempC * tempC) - (0.000077774f * tempC * tempC * tempC);
         return max(0.0f, sat);
+    }
+
+    /**
+     * @brief Computes Dissolved Oxygen saturation compensated for temperature,
+     *        pond salinity (ppt), and site altitude (barometric pressure).
+     * @param tempC Water temperature in Celsius
+     * @param salinityPPT Salinity in parts per thousand (0 for freshwater, 15-30 for brackish shrimp)
+     * @param altitudeMeters Site elevation above sea level in meters
+     */
+    float calculateCompensatedDOSaturation(float tempC, float salinityPPT = 0.0f, float altitudeMeters = 0.0f) {
+        float freshSat = calculateMaxDOSaturation(tempC);
+        float tk = tempC + 273.15f;
+
+        // 1. Benson-Krause salinity correction factor (salting-out effect)
+        float salinityExponent = -salinityPPT * (0.017674f - (10.754f / tk) + (2140.7f / (tk * tk)));
+        float salinityFactor = expf(salinityExponent);
+
+        // 2. Barometric pressure scaling from altitude (hypsometric formula, atm)
+        float clampedAlt = max(0.0f, altitudeMeters);
+        float pressureAtm = powf(1.0f - (2.25577e-5f * clampedAlt), 5.25588f);
+
+        return max(0.0f, freshSat * salinityFactor * pressureAtm);
     }
 
 private:
