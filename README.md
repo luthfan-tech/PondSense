@@ -169,6 +169,7 @@ Every step of the design, modeling, and coding journey is documented day by day:
 - [Day 13: Electrical Schematics & Power Management Circuitry](docs/daily-logs/Day-13.md)
 - [Day 14: Mid-Project Comprehensive Systems Review & Technical Audit](docs/daily-logs/Day-14.md)
 - [Day 15: Multi-Point pH Calibration (NVS) & Salinity/Altitude DO Compensation](docs/daily-logs/Day-15.md)
+- [Day 16: Gateway MQTT / Home Assistant Integration & SMS/Webhook Fallback Alerts](docs/daily-logs/Day-16.md)
 - *Upcoming logs committed daily.*
 
 ---

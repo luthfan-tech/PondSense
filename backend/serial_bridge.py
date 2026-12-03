@@ -5,12 +5,15 @@ validates telemetry JSON packets, logs them to SQLite, and triggers hypoxia aler
 """
 
 import sys
+import os
 import time
 import json
 import argparse
 import random
 from database import init_db, insert_telemetry, log_alert
 from telegram_alerts import send_telegram_alert
+from mqtt_publisher import publish_telemetry_mqtt
+from sms_webhook_alerts import send_fallback_alert
 
 # Safety Thresholds
 DO_CRITICAL_THRESHOLD = 3.0    # mg/L (Asphyxiation danger)
@@ -19,6 +22,28 @@ PH_MIN_THRESHOLD      = 6.5
 PH_MAX_THRESHOLD      = 8.5
 TEMP_MIN_THRESHOLD    = 22.0   # °C
 TEMP_MAX_THRESHOLD    = 34.0   # °C
+
+
+def dispatch_emergency_alert(node_id: int, hazard_type: str, value: float, unit: str, action: str, severity: str = "CRITICAL"):
+    """Routes emergency alerts to Telegram first, escalating to SMS/Webhook fallback on failure or opt-in."""
+    tg_ok = send_telegram_alert(
+        node_id=node_id,
+        hazard_type=hazard_type,
+        current_value=value,
+        unit=unit,
+        action_message=action,
+        severity=severity,
+    )
+    always_fallback = os.environ.get("PONDSENSE_ALWAYS_WEBHOOK", "0") == "1"
+    if not tg_ok or always_fallback:
+        send_fallback_alert(
+            node_id=node_id,
+            hazard_type=hazard_type,
+            current_value=value,
+            unit=unit,
+            action_message=action,
+            severity=severity,
+        )
 
 def process_telemetry_line(raw_line: str):
     raw_line = raw_line.strip()
@@ -37,8 +62,9 @@ def process_telemetry_line(raw_line: str):
         print(f"[BRIDGE] Warning: Missing telemetry keys in: {data}")
         return
 
-    # Insert into SQLite Database
+    # Insert into SQLite Database & forward to MQTT / Home Assistant
     record_id = insert_telemetry(data)
+    publish_telemetry_mqtt(data)
     print(f"[LOG #{record_id}] Node {data['node_id']} | Msg #{data['msg_id']} | "
           f"Temp: {data['water_temp']:.1f}°C | pH: {data['ph']:.2f} | "
           f"DO: {data['do']:.2f} mg/L | Turb: {data['turbidity']:.1f} NTU | Bat: {data['battery']:.2f}V")
@@ -58,12 +84,12 @@ def process_telemetry_line(raw_line: str):
             severity="CRITICAL",
             message=msg
         )
-        send_telegram_alert(
+        dispatch_emergency_alert(
             node_id=node_id,
             hazard_type="Dissolved Oxygen Crash (< 3.0 mg/L)",
-            current_value=dissolved_oxygen,
+            value=dissolved_oxygen,
             unit="mg/L",
-            action_message="Turn on pond aerators immediately to avoid fish asphyxiation!",
+            action="Turn on pond aerators immediately to avoid fish asphyxiation!",
             severity="CRITICAL"
         )
     elif dissolved_oxygen < DO_WARNING_THRESHOLD:
