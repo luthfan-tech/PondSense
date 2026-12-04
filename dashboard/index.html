@@ -24,7 +24,9 @@
                     <span class="dot"></span>
                     <span id="connectionText">865 MHz LIVE LINK</span>
                 </span>
-                <span class="node-badge" id="nodeBadge">POND #1 (NURSERY)</span>
+                <select class="node-select" id="nodeSelect" aria-label="Select Monitored Pond">
+                    <option value="1">POND #1 (NURSERY)</option>
+                </select>
             </div>
         </header>
 
@@ -133,14 +135,18 @@
             </div>
         </section>
 
-        <!-- System Diagnostics Bar -->
+        <!-- System & Hardware Health Diagnostics Bar -->
         <footer class="system-footer card">
             <div class="diag-item">
-                <span class="diag-label">Node Battery</span>
-                <span class="diag-value" id="batValue">-- V</span>
+                <span class="diag-label">Node Health</span>
+                <span class="diag-value" id="nodeHealthValue">ONLINE</span>
             </div>
             <div class="diag-item">
-                <span class="diag-label">LoRa Signal</span>
+                <span class="diag-label">Battery SoC</span>
+                <span class="diag-value" id="batValue">-- V (--%)</span>
+            </div>
+            <div class="diag-item">
+                <span class="diag-label">LoRa RF Link</span>
                 <span class="diag-value" id="rssiValue">-- dBm</span>
             </div>
             <div class="diag-item">
@@ -148,7 +154,7 @@
                 <span class="diag-value" id="snrValue">-- dB</span>
             </div>
             <div class="diag-item">
-                <span class="diag-label">Last Transmission</span>
+                <span class="diag-label">Last Packet (UTC)</span>
                 <span class="diag-value" id="lastTxValue">Just now</span>
             </div>
         </footer>

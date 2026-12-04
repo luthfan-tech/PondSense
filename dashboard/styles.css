@@ -119,14 +119,21 @@ body {
     animation: pulse 2s infinite;
 }
 
-.node-badge {
+.node-badge,
+.node-select {
     background: #1e293b;
     border: 1px solid var(--border-color);
-    color: var(--text-secondary);
+    color: var(--text-primary);
     padding: 8px 14px;
     border-radius: 999px;
     font-size: 12px;
     font-weight: 600;
+    cursor: pointer;
+    outline: none;
+}
+
+.node-select:hover {
+    border-color: var(--color-accent);
 }
 
 /* Emergency Alert Banner */

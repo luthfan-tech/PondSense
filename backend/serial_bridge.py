@@ -112,47 +112,43 @@ def process_telemetry_line(raw_line: str):
             message=f"Water pH drift: {ph:.2f} is outside optimal fish health range (6.5 - 8.5)."
         )
 
-def run_simulation():
+def run_simulation(node_count: int = 1):
     """Generates realistic aquaculture 24-hour pond telemetry cycles for benchtop testing."""
     print("\n=======================================================")
     print(" PondSense Telemetry Simulation Mode Active            ")
-    print(" Simulating 865 MHz LoRa Telemetry Packets into SQLite ")
+    print(f" Simulating {node_count} Buoy Node(s) into SQLite + MQTT       ")
     print("=======================================================\n")
-    
+
     msg_id = 100
     while True:
-        msg_id += 1
-        # Realistic diurnal water parameters:
-        # Water temp ~27C - 30C
-        # pH ~7.2 - 7.8
-        # DO ~4.5 - 6.5 mg/L (occasionally dipping to test alerts)
-        water_temp = round(28.0 + random.uniform(-1.5, 1.5), 2)
-        ph = round(7.4 + random.uniform(-0.4, 0.4), 2)
-        turbidity = round(15.0 + random.uniform(-5.0, 10.0), 1)
-        battery = round(4.05 - (msg_id * 0.0001), 2)
+        for node_id in range(1, node_count + 1):
+            msg_id += 1
+            water_temp = round(28.0 + random.uniform(-1.5, 1.5), 2)
+            ph = round(7.4 + random.uniform(-0.4, 0.4), 2)
+            turbidity = round(15.0 + random.uniform(-5.0, 10.0), 1)
+            battery = round(4.05 - (msg_id * 0.0001), 2)
 
-        # 10% chance to simulate overnight hypoxia dip to verify alert triggers
-        if random.random() < 0.15:
-            do_level = round(random.uniform(2.2, 2.9), 2)
-            status = "CRITICAL_HYPOXIA"
-        else:
-            do_level = round(random.uniform(4.8, 6.8), 2)
-            status = "NORMAL"
+            if random.random() < 0.15:
+                do_level = round(random.uniform(2.2, 2.9), 2)
+                status = "CRITICAL_HYPOXIA"
+            else:
+                do_level = round(random.uniform(4.8, 6.8), 2)
+                status = "NORMAL"
 
-        sample = {
-            "node_id": 1,
-            "msg_id": msg_id,
-            "water_temp": water_temp,
-            "ph": ph,
-            "turbidity": turbidity,
-            "do": do_level,
-            "battery": battery,
-            "rssi": random.randint(-92, -78),
-            "snr": round(random.uniform(6.0, 9.5), 1),
-            "status": status
-        }
+            sample = {
+                "node_id": node_id,
+                "msg_id": msg_id,
+                "water_temp": water_temp,
+                "ph": ph,
+                "turbidity": turbidity,
+                "do": do_level,
+                "battery": battery,
+                "rssi": random.randint(-92, -78),
+                "snr": round(random.uniform(6.0, 9.5), 1),
+                "status": status
+            }
 
-        process_telemetry_line(json.dumps(sample))
+            process_telemetry_line(json.dumps(sample))
         time.sleep(3)
 
 def run_serial(port: str, baudrate: int = 115200):
@@ -180,9 +176,10 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=str, default="COM3", help="Serial port (e.g., COM3 on Windows or /dev/ttyUSB0 on Linux)")
     parser.add_argument("--baud", type=int, default=115200, help="Baud rate (default: 115200)")
     parser.add_argument("--simulate", action="store_true", help="Run simulated telemetry generator for offline testing")
+    parser.add_argument("--nodes", type=int, default=1, help="Number of pond buoys to simulate (default: 1)")
     args = parser.parse_args()
 
     if args.simulate:
-        run_simulation()
+        run_simulation(node_count=max(1, args.nodes))
     else:
         run_serial(args.port, args.baud)

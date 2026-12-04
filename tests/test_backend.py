@@ -14,7 +14,20 @@ import json
 # Add backend directory to module search path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../backend")))
 
-from database import init_db, insert_telemetry, get_latest_reading, log_alert, get_connection
+from database import (
+    init_db,
+    insert_telemetry,
+    get_latest_reading,
+    log_alert,
+    get_connection,
+    upsert_node,
+    touch_node_last_seen,
+    get_nodes_with_health,
+    get_node_diagnostics,
+    estimate_battery_pct,
+    classify_rf_link,
+)
+from app import app as flask_app
 from telegram_alerts import send_telegram_alert
 from mqtt_publisher import build_ha_discovery_payloads, publish_telemetry_mqtt
 from sms_webhook_alerts import build_fallback_payload, send_fallback_alert
@@ -133,6 +146,43 @@ class TestBackendPipeline(unittest.TestCase):
         self.assertIsNotNone(latest)
         self.assertEqual(latest["message_id"], 777)
         self.assertAlmostEqual(latest["dissolved_oxygen"], 2.6)
+
+    def test_multi_node_registry_and_health_diagnostics(self):
+        """Validates node registration, battery SoC estimation, RF quality, and stale detection."""
+        self.assertEqual(estimate_battery_pct(4.2), 100)
+        self.assertEqual(estimate_battery_pct(3.0), 0)
+        self.assertEqual(classify_rf_link(-80), "STRONG")
+        self.assertEqual(classify_rf_link(-95), "FAIR")
+        self.assertEqual(classify_rf_link(-112), "WEAK")
+
+        upsert_node(2, "Pond #2 (Grow-Out)", "Brackish", salinity_ppt=18.0, altitude_m=5.0)
+        touch_node_last_seen(2, seen_at="2020-01-01 00:00:00")
+
+        diag_stale = get_node_diagnostics(2, stale_after_seconds=300)
+        self.assertIsNotNone(diag_stale)
+        self.assertEqual(diag_stale["connectivity"], "STALE")
+        self.assertEqual(diag_stale["pond_type"], "Brackish")
+
+        all_nodes = get_nodes_with_health()
+        self.assertTrue(any(n["node_id"] == 2 for n in all_nodes))
+
+    def test_flask_api_nodes_and_diagnostics_endpoints(self):
+        """Exercises /api/nodes and /api/diagnostics/<id> via Flask test client."""
+        client = flask_app.test_client()
+        post_res = client.post("/api/nodes", json={"node_id": 3, "name": "Pond #3 (Broodstock)"})
+        self.assertEqual(post_res.status_code, 201)
+
+        list_res = client.get("/api/nodes")
+        self.assertEqual(list_res.status_code, 200)
+        nodes = list_res.get_json()
+        self.assertTrue(any(n["node_id"] == 3 and n["name"] == "Pond #3 (Broodstock)" for n in nodes))
+
+        diag_res = client.get("/api/diagnostics/3")
+        self.assertEqual(diag_res.status_code, 200)
+        self.assertEqual(diag_res.get_json()["name"], "Pond #3 (Broodstock)")
+
+        missing_res = client.get("/api/diagnostics/99999")
+        self.assertEqual(missing_res.status_code, 404)
 
 
 if __name__ == "__main__":
