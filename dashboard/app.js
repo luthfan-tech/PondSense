@@ -145,6 +145,33 @@ async function fetchHistory() {
     }
 }
 
+// Fetch 24-Hour Shift Summary Statistics
+async function fetchSummary() {
+    try {
+        const res = await fetch(`${API_BASE}/api/telemetry/summary?node_id=${activeNodeId}&hours=24`);
+        if (!res.ok) return;
+        const s = await res.json();
+
+        document.getElementById("sumSamples").textContent = s.sample_count ?? 0;
+        document.getElementById("sumDo").textContent =
+            s.min_do !== null ? `${s.min_do.toFixed(2)} / ${s.avg_do.toFixed(2)} mg/L` : "-- / -- mg/L";
+        document.getElementById("sumTemp").textContent =
+            s.min_temp !== null ? `${s.min_temp.toFixed(1)} – ${s.max_temp.toFixed(1)} °C` : "-- – -- °C";
+        document.getElementById("sumPh").textContent =
+            s.min_ph !== null ? `${s.min_ph.toFixed(2)} – ${s.max_ph.toFixed(2)}` : "-- – --";
+
+        const hypoxiaEl = document.getElementById("sumHypoxia");
+        hypoxiaEl.textContent = s.hypoxia_events ?? 0;
+        hypoxiaEl.style.color = (s.hypoxia_events || 0) > 0 ? "#ef4444" : "#10b981";
+    } catch (err) {
+        console.warn("Could not load 24h summary:", err);
+    }
+}
+
+function downloadCsvExport() {
+    window.location.href = `${API_BASE}/api/telemetry/export?node_id=${activeNodeId}&hours=24`;
+}
+
 // Update DOM Elements with Live Sensor Values & Diagnostics
 function updateUI(data, diag) {
     // 1. Dissolved Oxygen
@@ -250,13 +277,16 @@ window.addEventListener("DOMContentLoaded", () => {
             activeNodeId = parseInt(e.target.value, 10) || 1;
             fetchLatest();
             fetchHistory();
+            fetchSummary();
         });
     }
 
     fetchNodes();
     fetchLatest();
     fetchHistory();
+    fetchSummary();
     setInterval(fetchLatest, 3000);
     setInterval(fetchHistory, 15000);
+    setInterval(fetchSummary, 15000);
     setInterval(fetchNodes, 30000);
 });

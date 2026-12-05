@@ -180,6 +180,74 @@ def get_historical_readings(node_id: int = 1, limit: int = 100) -> list:
     return [dict(r) for r in reversed(rows)]
 
 
+def get_telemetry_for_export(node_id: int = 1, hours: int = 24, limit: int = 2000) -> list:
+    """Fetches chronological telemetry records over the last N hours (UTC) for CSV export."""
+    hours = max(1, min(720, int(hours)))
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+    SELECT timestamp, node_id, message_id, water_temp, ph, turbidity,
+           dissolved_oxygen, battery_voltage, rssi, snr, status
+    FROM telemetry
+    WHERE node_id = ? AND timestamp >= datetime('now', ?)
+    ORDER BY timestamp ASC, id ASC
+    LIMIT ?
+    """, (node_id, f"-{hours} hours", limit))
+    rows = cursor.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_telemetry_summary(node_id: int = 1, hours: int = 24) -> dict:
+    """Computes aggregated shift statistics (min/max/avg and hypoxia event count) over N hours."""
+    hours = max(1, min(720, int(hours)))
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+    SELECT
+        COUNT(*) AS sample_count,
+        MIN(dissolved_oxygen) AS min_do,
+        MAX(dissolved_oxygen) AS max_do,
+        AVG(dissolved_oxygen) AS avg_do,
+        MIN(water_temp) AS min_temp,
+        MAX(water_temp) AS max_temp,
+        AVG(water_temp) AS avg_temp,
+        MIN(ph) AS min_ph,
+        MAX(ph) AS max_ph,
+        AVG(ph) AS avg_ph,
+        MAX(turbidity) AS max_turbidity,
+        AVG(turbidity) AS avg_turbidity,
+        MIN(battery_voltage) AS min_battery,
+        SUM(CASE WHEN dissolved_oxygen < 3.0 THEN 1 ELSE 0 END) AS hypoxia_events
+    FROM telemetry
+    WHERE node_id = ? AND timestamp >= datetime('now', ?)
+    """, (node_id, f"-{hours} hours"))
+    row = dict(cursor.fetchone())
+    conn.close()
+
+    def _r(val, digits=2):
+        return round(float(val), digits) if val is not None else None
+
+    return {
+        "node_id": node_id,
+        "window_hours": hours,
+        "sample_count": int(row["sample_count"] or 0),
+        "min_do": _r(row["min_do"]),
+        "max_do": _r(row["max_do"]),
+        "avg_do": _r(row["avg_do"]),
+        "min_temp": _r(row["min_temp"], 1),
+        "max_temp": _r(row["max_temp"], 1),
+        "avg_temp": _r(row["avg_temp"], 1),
+        "min_ph": _r(row["min_ph"]),
+        "max_ph": _r(row["max_ph"]),
+        "avg_ph": _r(row["avg_ph"]),
+        "max_turbidity": _r(row["max_turbidity"], 1),
+        "avg_turbidity": _r(row["avg_turbidity"], 1),
+        "min_battery": _r(row["min_battery"]),
+        "hypoxia_events": int(row["hypoxia_events"] or 0),
+    }
+
+
 def estimate_battery_pct(voltage: float) -> int:
     """Approximates 18650 Li-ion state of charge (3.0V=0% to 4.2V=100%)."""
     if voltage is None:

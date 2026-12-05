@@ -125,13 +125,38 @@
                     <h2>24-Hour Dissolved Oxygen & Temperature Trend</h2>
                     <p class="subtitle">Monitors the critical 2:00 AM – 6:00 AM hypoxia danger window</p>
                 </div>
-                <span class="safe-zone-legend">
-                    <span class="legend-swatch danger"></span> Lethal Zone (&lt; 3.0 mg/L)
-                    <span class="legend-swatch safe"></span> Safe Zone (&gt; 4.5 mg/L)
-                </span>
+                <div class="chart-actions">
+                    <span class="safe-zone-legend">
+                        <span class="legend-swatch danger"></span> Lethal Zone (&lt; 3.0 mg/L)
+                        <span class="legend-swatch safe"></span> Safe Zone (&gt; 4.5 mg/L)
+                    </span>
+                    <button class="export-btn" id="exportCsvBtn" onclick="downloadCsvExport()">⬇ Export 24h CSV</button>
+                </div>
             </div>
             <div class="chart-canvas-container">
                 <canvas id="telemetryChart"></canvas>
+            </div>
+            <div class="summary-strip" id="summaryStrip">
+                <div class="summary-chip">
+                    <span class="summary-label">24h Samples</span>
+                    <span class="summary-val" id="sumSamples">0</span>
+                </div>
+                <div class="summary-chip">
+                    <span class="summary-label">Min / Avg DO</span>
+                    <span class="summary-val" id="sumDo">-- / -- mg/L</span>
+                </div>
+                <div class="summary-chip">
+                    <span class="summary-label">Temp Range</span>
+                    <span class="summary-val" id="sumTemp">-- – -- °C</span>
+                </div>
+                <div class="summary-chip">
+                    <span class="summary-label">pH Range</span>
+                    <span class="summary-val" id="sumPh">-- – --</span>
+                </div>
+                <div class="summary-chip">
+                    <span class="summary-label">Hypoxia Events</span>
+                    <span class="summary-val" id="sumHypoxia">0</span>
+                </div>
             </div>
         </section>
 

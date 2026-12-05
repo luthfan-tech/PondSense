@@ -26,6 +26,7 @@ from database import (
     get_node_diagnostics,
     estimate_battery_pct,
     classify_rf_link,
+    get_telemetry_summary,
 )
 from app import app as flask_app
 from telegram_alerts import send_telegram_alert
@@ -183,6 +184,36 @@ class TestBackendPipeline(unittest.TestCase):
 
         missing_res = client.get("/api/diagnostics/99999")
         self.assertEqual(missing_res.status_code, 404)
+
+    def test_24h_summary_and_csv_export_endpoints(self):
+        """Verifies 24h summary aggregation and downloadable CSV export output."""
+        insert_telemetry({
+            "node_id": 44, "msg_id": 1, "water_temp": 26.0, "ph": 7.1,
+            "turbidity": 12.0, "do": 6.0, "battery": 4.10
+        })
+        insert_telemetry({
+            "node_id": 44, "msg_id": 2, "water_temp": 28.0, "ph": 7.5,
+            "turbidity": 18.0, "do": 2.4, "battery": 4.00, "status": "CRITICAL_HYPOXIA"
+        })
+
+        summary = get_telemetry_summary(node_id=44, hours=24)
+        self.assertGreaterEqual(summary["sample_count"], 2)
+        self.assertAlmostEqual(summary["min_do"], 2.4)
+        self.assertAlmostEqual(summary["max_do"], 6.0)
+        self.assertGreaterEqual(summary["hypoxia_events"], 1)
+
+        client = flask_app.test_client()
+        sum_res = client.get("/api/telemetry/summary?node_id=44&hours=24")
+        self.assertEqual(sum_res.status_code, 200)
+        self.assertEqual(sum_res.get_json()["node_id"], 44)
+
+        csv_res = client.get("/api/telemetry/export?node_id=44&hours=24")
+        self.assertEqual(csv_res.status_code, 200)
+        self.assertIn("text/csv", csv_res.content_type)
+        self.assertIn('filename="pondsense_node_44_24h.csv"', csv_res.headers.get("Content-Disposition", ""))
+        csv_text = csv_res.get_data(as_text=True)
+        self.assertIn("timestamp_utc,node_id,message_id,water_temp_c,ph", csv_text)
+        self.assertIn("2.4", csv_text)
 
 
 if __name__ == "__main__":

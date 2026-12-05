@@ -3,7 +3,9 @@ PondSense REST API Server
 Exposes multi-node aquaculture telemetry, pond registry, health diagnostics, and alert feeds.
 """
 
-from flask import Flask, jsonify, request, send_from_directory
+import csv
+import io
+from flask import Flask, Response, jsonify, request, send_from_directory
 from flask_cors import CORS
 import database
 
@@ -97,6 +99,57 @@ def get_history():
     limit = request.args.get("limit", default=50, type=int)
     history = database.get_historical_readings(node_id, limit)
     return jsonify(history)
+
+
+@app.route("/api/telemetry/summary", methods=["GET"])
+def get_summary():
+    node_id = request.args.get("node_id", default=1, type=int)
+    hours = request.args.get("hours", default=24, type=int)
+    return jsonify(database.get_telemetry_summary(node_id=node_id, hours=hours))
+
+
+@app.route("/api/telemetry/export", methods=["GET"])
+def export_telemetry_csv():
+    node_id = request.args.get("node_id", default=1, type=int)
+    hours = request.args.get("hours", default=24, type=int)
+    rows = database.get_telemetry_for_export(node_id=node_id, hours=hours)
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow([
+        "timestamp_utc",
+        "node_id",
+        "message_id",
+        "water_temp_c",
+        "ph",
+        "turbidity_ntu",
+        "dissolved_oxygen_mg_l",
+        "battery_voltage_v",
+        "rssi_dbm",
+        "snr_db",
+        "status",
+    ])
+    for r in rows:
+        writer.writerow([
+            r["timestamp"],
+            r["node_id"],
+            r["message_id"],
+            r["water_temp"],
+            r["ph"],
+            r["turbidity"],
+            r["dissolved_oxygen"],
+            r["battery_voltage"],
+            r["rssi"],
+            r["snr"],
+            r["status"],
+        ])
+
+    filename = f"pondsense_node_{node_id}_{hours}h.csv"
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.route("/api/alerts", methods=["GET"])
