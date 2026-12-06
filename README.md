@@ -172,6 +172,7 @@ Every step of the design, modeling, and coding journey is documented day by day:
 - [Day 16: Gateway MQTT / Home Assistant Integration & SMS/Webhook Fallback Alerts](docs/daily-logs/Day-16.md)
 - [Day 17: Multi-Node Pond Registry & Buoy Health Diagnostics](docs/daily-logs/Day-17.md)
 - [Day 18: CSV Telemetry Export & 24-Hour Shift Summary Reports](docs/daily-logs/Day-18.md)
+- [Day 20: Aquaculture Feeding/Aeration Advisory Engine & ESP32 Watchdog Protection](docs/daily-logs/Day-20.md)
 - *Upcoming logs committed daily.*
 
 ---

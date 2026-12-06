@@ -172,6 +172,38 @@ function downloadCsvExport() {
     window.location.href = `${API_BASE}/api/telemetry/export?node_id=${activeNodeId}&hours=24`;
 }
 
+// Fetch Live Feeding & Aeration Advisory
+async function fetchAdvisory() {
+    try {
+        const res = await fetch(`${API_BASE}/api/advisory?node_id=${activeNodeId}`);
+        if (!res.ok) return;
+        const adv = await res.json();
+
+        const riskTag = document.getElementById("advisoryRiskTag");
+        if (riskTag) {
+            riskTag.textContent = adv.overall_risk || "OPTIMAL";
+            if (adv.overall_risk === "CRITICAL") {
+                riskTag.style.background = "rgba(239, 68, 68, 0.25)";
+                riskTag.style.color = "#ef4444";
+            } else if (adv.overall_risk === "CAUTION") {
+                riskTag.style.background = "rgba(245, 158, 11, 0.2)";
+                riskTag.style.color = "#f59e0b";
+            } else {
+                riskTag.style.background = "rgba(16, 185, 129, 0.15)";
+                riskTag.style.color = "#10b981";
+            }
+        }
+
+        document.getElementById("advAerationTitle").textContent = (adv.aeration_action || "STANDBY").replace(/_/g, " ");
+        document.getElementById("advAerationMsg").textContent = adv.aeration_message || "";
+        document.getElementById("advFeedingTitle").textContent = adv.feeding_status || "FULL RATION";
+        document.getElementById("advFeedingMsg").textContent = adv.feeding_message || "";
+        document.getElementById("advWaterTip").textContent = adv.water_tip || "";
+    } catch (err) {
+        console.warn("Could not load advisory:", err);
+    }
+}
+
 // Update DOM Elements with Live Sensor Values & Diagnostics
 function updateUI(data, diag) {
     // 1. Dissolved Oxygen
@@ -278,6 +310,7 @@ window.addEventListener("DOMContentLoaded", () => {
             fetchLatest();
             fetchHistory();
             fetchSummary();
+            fetchAdvisory();
         });
     }
 
@@ -285,7 +318,9 @@ window.addEventListener("DOMContentLoaded", () => {
     fetchLatest();
     fetchHistory();
     fetchSummary();
+    fetchAdvisory();
     setInterval(fetchLatest, 3000);
+    setInterval(fetchAdvisory, 5000);
     setInterval(fetchHistory, 15000);
     setInterval(fetchSummary, 15000);
     setInterval(fetchNodes, 30000);

@@ -29,6 +29,7 @@ from database import (
     get_telemetry_summary,
 )
 from app import app as flask_app
+from advisory import compute_pond_advisory
 from telegram_alerts import send_telegram_alert
 from mqtt_publisher import build_ha_discovery_payloads, publish_telemetry_mqtt
 from sms_webhook_alerts import build_fallback_payload, send_fallback_alert
@@ -214,6 +215,35 @@ class TestBackendPipeline(unittest.TestCase):
         csv_text = csv_res.get_data(as_text=True)
         self.assertIn("timestamp_utc,node_id,message_id,water_temp_c,ph", csv_text)
         self.assertIn("2.4", csv_text)
+
+    def test_aquaculture_advisory_engine_and_endpoint(self):
+        """Verifies feeding ration scaling, aerator recommendations, and /api/advisory."""
+        optimal = compute_pond_advisory({
+            "node_id": 1, "dissolved_oxygen": 6.2, "water_temp": 28.0, "ph": 7.4, "turbidity": 18.0
+        })
+        self.assertEqual(optimal["feeding_ration_pct"], 100)
+        self.assertEqual(optimal["aeration_action"], "AERATION_STANDBY")
+        self.assertEqual(optimal["overall_risk"], "OPTIMAL")
+
+        hypoxia = compute_pond_advisory({
+            "node_id": 1, "dissolved_oxygen": 2.4, "water_temp": 29.0, "ph": 7.3, "turbidity": 20.0
+        })
+        self.assertEqual(hypoxia["feeding_ration_pct"], 0)
+        self.assertEqual(hypoxia["aeration_action"], "RUN_EMERGENCY_AERATORS")
+        self.assertEqual(hypoxia["overall_risk"], "CRITICAL")
+
+        acidic_cool = compute_pond_advisory({
+            "node_id": 1, "dissolved_oxygen": 5.0, "water_temp": 22.0, "ph": 6.1, "turbidity": 30.0
+        })
+        self.assertEqual(acidic_cool["feeding_ration_pct"], 50)
+        self.assertIn("lime", acidic_cool["water_tip"].lower())
+
+        client = flask_app.test_client()
+        adv_res = client.get("/api/advisory?node_id=1")
+        self.assertEqual(adv_res.status_code, 200)
+        payload = adv_res.get_json()
+        self.assertIn("feeding_ration_pct", payload)
+        self.assertIn("aeration_action", payload)
 
 
 if __name__ == "__main__":

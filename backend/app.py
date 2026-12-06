@@ -8,6 +8,7 @@ import io
 from flask import Flask, Response, jsonify, request, send_from_directory
 from flask_cors import CORS
 import database
+import advisory
 
 app = Flask(__name__, static_folder="../dashboard", static_url_path="/")
 CORS(app)
@@ -106,6 +107,21 @@ def get_summary():
     node_id = request.args.get("node_id", default=1, type=int)
     hours = request.args.get("hours", default=24, type=int)
     return jsonify(database.get_telemetry_summary(node_id=node_id, hours=hours))
+
+
+@app.route("/api/advisory", methods=["GET"])
+def get_advisory():
+    node_id = request.args.get("node_id", default=1, type=int)
+    latest = database.get_latest_reading(node_id)
+    if not latest:
+        latest = {
+            "node_id": node_id,
+            "water_temp": 28.0,
+            "ph": 7.4,
+            "turbidity": 15.0,
+            "dissolved_oxygen": 5.5,
+        }
+    return jsonify(advisory.compute_pond_advisory(latest))
 
 
 @app.route("/api/telemetry/export", methods=["GET"])

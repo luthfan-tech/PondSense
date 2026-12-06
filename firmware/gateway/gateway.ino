@@ -8,6 +8,12 @@
 #include <SPI.h>
 #include "config.h"
 
+#if defined(ARDUINO_ARCH_ESP32)
+#include <esp_task_wdt.h>
+#endif
+
+#define GATEWAY_WDT_TIMEOUT_SEC 15
+
 // System state
 uint32_t totalPacketsReceived = 0;
 uint32_t totalCRCErrors = 0;
@@ -75,6 +81,22 @@ void setup() {
 
     Serial.printf("[INIT] Listening on %.1f MHz (SF%d, BW %.0f kHz)\n", 
                   LORA_FREQUENCY / 1E6, LORA_SPREAD_FACTOR, LORA_BANDWIDTH / 1E3);
+
+    #if defined(ARDUINO_ARCH_ESP32)
+    #if defined(ESP_IDF_VERSION_MAJOR) && (ESP_IDF_VERSION_MAJOR >= 5)
+    esp_task_wdt_config_t gw_wdt_cfg = {
+        .timeout_ms = GATEWAY_WDT_TIMEOUT_SEC * 1000U,
+        .idle_core_mask = (1U << portNUM_PROCESSORS) - 1U,
+        .trigger_panic = true
+    };
+    esp_task_wdt_reconfigure(&gw_wdt_cfg);
+    #else
+    esp_task_wdt_init(GATEWAY_WDT_TIMEOUT_SEC, true);
+    #endif
+    esp_task_wdt_add(NULL);
+    Serial.printf("[WDT] Gateway Task Watchdog armed (%ds)\n", GATEWAY_WDT_TIMEOUT_SEC);
+    #endif
+
     Serial.println(F("[INIT] Gateway ready. Awaiting telemetry packets from pond buoy..."));
 }
 
@@ -137,6 +159,10 @@ void processIncomingPacket(const uint8_t *rawBuffer, size_t length, int rssi, fl
 }
 
 void loop() {
+    #if defined(ARDUINO_ARCH_ESP32)
+    esp_task_wdt_reset();
+    #endif
+
     // In physical deployment:
     // int packetSize = LoRa.parsePacket();
     // if (packetSize) {

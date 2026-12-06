@@ -368,6 +368,43 @@ body {
     color: var(--text-primary);
 }
 
+/* Advisory Panel */
+.advisory-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+    gap: 12px;
+}
+
+.advisory-header h2 {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 4px;
+}
+
+.advisory-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+}
+
+.advisory-box {
+    background: #0f1626;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.advisory-headline {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--color-accent);
+}
+
 /* System Diagnostics Footer */
 .system-footer {
     display: flex;
