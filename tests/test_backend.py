@@ -11,13 +11,15 @@ import os
 import sys
 import json
 
-# Add backend directory to module search path
+# Add backend and scripts directories to module search path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../backend")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../scripts")))
 
 from database import (
     init_db,
     insert_telemetry,
     get_latest_reading,
+    get_historical_readings,
     log_alert,
     get_connection,
     upsert_node,
@@ -28,6 +30,7 @@ from database import (
     classify_rf_link,
     get_telemetry_summary,
 )
+from demo_runner import seed_demo_ponds_and_history
 from app import app as flask_app
 from advisory import compute_pond_advisory
 from telegram_alerts import send_telegram_alert
@@ -244,6 +247,17 @@ class TestBackendPipeline(unittest.TestCase):
         payload = adv_res.get_json()
         self.assertIn("feeding_ration_pct", payload)
         self.assertIn("aeration_action", payload)
+
+    def test_demo_seeder_populates_diurnal_history(self):
+        """Verifies one-command demo seeder populates two ponds and chartable history."""
+        seed_demo_ponds_and_history(points_per_pond=10)
+        hist_1 = get_historical_readings(node_id=1, limit=25)
+        hist_2 = get_historical_readings(node_id=2, limit=25)
+        self.assertGreaterEqual(len(hist_1), 10)
+        self.assertGreaterEqual(len(hist_2), 10)
+        nodes = get_nodes_with_health()
+        self.assertTrue(any(n["node_id"] == 1 for n in nodes))
+        self.assertTrue(any(n["node_id"] == 2 for n in nodes))
 
 
 if __name__ == "__main__":

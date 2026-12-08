@@ -112,9 +112,9 @@ def touch_node_last_seen(node_id: int, seen_at: str = None):
     conn.close()
 
 
-def insert_telemetry(data: dict) -> int:
+def insert_telemetry(data: dict, timestamp: str = None) -> int:
     node_id = int(data.get("node_id", 1))
-    now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    ts_utc = timestamp or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute("""
@@ -123,7 +123,7 @@ def insert_telemetry(data: dict) -> int:
         dissolved_oxygen, battery_voltage, rssi, snr, status
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
-        now_utc,
+        ts_utc,
         node_id,
         data.get("msg_id", 0),
         data.get("water_temp", 25.0),
@@ -140,7 +140,7 @@ def insert_telemetry(data: dict) -> int:
     INSERT INTO nodes (node_id, name, last_seen)
     VALUES (?, ?, ?)
     ON CONFLICT(node_id) DO UPDATE SET last_seen = excluded.last_seen
-    """, (node_id, f"Pond #{node_id}", now_utc))
+    """, (node_id, f"Pond #{node_id}", ts_utc))
     conn.commit()
     conn.close()
     return record_id
