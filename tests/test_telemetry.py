@@ -6,8 +6,13 @@ Unit tests for PondSense embedded algorithms and mathematical models:
 - TS-300B optical turbidity polynomial transfer curve
 """
 
+import os
+import sys
 import unittest
 import math
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../backend")))
+from buoyancy_calc import analyze_buoy_hydrostatics, frustum_volume_cm3
 
 def calculate_crc16(data: bytes) -> int:
     crc = 0xFFFF
@@ -125,6 +130,16 @@ class TestTelemetryAlgorithms(unittest.TestCase):
         ntu_mid = ts300b_ntu(1.5)
         self.assertGreater(ntu_mid, 100.0)
         self.assertLess(ntu_mid, 2500.0)
+
+    def test_hydrostatic_buoyancy_and_petg_budget(self):
+        """Validates positive buoyancy, safe freeboard height, and <365g full solid PETG mass."""
+        vol = frustum_volume_cm3(27.5, 60.0, 120.0)
+        self.assertGreater(vol, 700.0)
+
+        hydro = analyze_buoy_hydrostatics(electronics_hardware_mass_g=175.0)
+        self.assertLess(hydro["total_petg_mass_g"], 365.0)
+        self.assertGreater(hydro["freeboard_above_water_mm"], 25.0)
+        self.assertGreater(hydro["reserve_buoyancy_pct"], 25.0)
 
 if __name__ == "__main__":
     unittest.main()

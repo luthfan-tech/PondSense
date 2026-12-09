@@ -175,6 +175,7 @@ Every step of the design, modeling, and coding journey is documented day by day:
 - [Day 20: Aquaculture Feeding/Aeration Advisory Engine & ESP32 Watchdog Protection](docs/daily-logs/Day-20.md)
 - [Day 21: Field Deployment SOP, Firmware Parity Checks & Week 3 Sign-Off](docs/daily-logs/Day-21.md)
 - [Day 22: One-Command Live Demo Launcher & Showcase Preparation](docs/daily-logs/Day-22.md)
+- [Day 23: Hydrostatic Buoyancy Physics, Filament Cost Budget & CAD Export Audit](docs/daily-logs/Day-23.md)
 - *Upcoming logs committed daily.*
 
 ---
