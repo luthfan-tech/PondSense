@@ -186,8 +186,10 @@ class TestBackendPipeline(unittest.TestCase):
         self.assertEqual(diag_res.status_code, 200)
         self.assertEqual(diag_res.get_json()["name"], "Pond #3 (Broodstock)")
 
-        missing_res = client.get("/api/diagnostics/99999")
+        missing_res = client.get("/api/diagnostics/250")
         self.assertEqual(missing_res.status_code, 404)
+        out_of_range_res = client.get("/api/diagnostics/99999")
+        self.assertEqual(out_of_range_res.status_code, 400)
 
     def test_24h_summary_and_csv_export_endpoints(self):
         """Verifies 24h summary aggregation and downloadable CSV export output."""
@@ -258,6 +260,45 @@ class TestBackendPipeline(unittest.TestCase):
         nodes = get_nodes_with_health()
         self.assertTrue(any(n["node_id"] == 1 for n in nodes))
         self.assertTrue(any(n["node_id"] == 2 for n in nodes))
+
+    def test_api_input_validation_and_security_headers(self):
+        """Verifies strict bounds validation (HTTP 400/404), CSV formula escaping, and security headers."""
+        client = flask_app.test_client()
+
+        # 1. Invalid POST /api/nodes payloads -> 400
+        bad_id = client.post("/api/nodes", json={"node_id": 999, "name": "Bad Node"})
+        self.assertEqual(bad_id.status_code, 400)
+
+        bad_type = client.post("/api/nodes", json={"node_id": 5, "name": "Pond 5", "pond_type": "Lava"})
+        self.assertEqual(bad_type.status_code, 400)
+
+        empty_name = client.post("/api/nodes", json={"node_id": 5, "name": "   "})
+        self.assertEqual(empty_name.status_code, 400)
+
+        # 2. Invalid query parameters -> 400
+        bad_limit = client.get("/api/telemetry/history?node_id=1&limit=9999")
+        self.assertEqual(bad_limit.status_code, 400)
+
+        bad_hours = client.get("/api/telemetry/summary?node_id=1&hours=0")
+        self.assertEqual(bad_hours.status_code, 400)
+
+        # 3. Nonexistent alert ack -> 404
+        missing_ack = client.post("/api/alerts/999999/ack")
+        self.assertEqual(missing_ack.status_code, 404)
+
+        # 4. Security headers present
+        health_res = client.get("/api/health")
+        self.assertEqual(health_res.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(health_res.headers.get("X-Frame-Options"), "SAMEORIGIN")
+
+        # 5. CSV formula neutralization
+        insert_telemetry({
+            "node_id": 77, "msg_id": 1, "water_temp": 27.0, "ph": 7.0,
+            "turbidity": 10.0, "do": 5.5, "battery": 4.0, "status": "=CMD|'/C calc'!A0"
+        })
+        csv_res = client.get("/api/telemetry/export?node_id=77&hours=24")
+        self.assertEqual(csv_res.status_code, 200)
+        self.assertIn("'=CMD|'/C calc'!A0", csv_res.get_data(as_text=True))
 
 
 if __name__ == "__main__":
