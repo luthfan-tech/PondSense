@@ -102,21 +102,49 @@ Detailed sourcing links and part numbers are documented in [docs/bom/bill-of-mat
 
 ---
 
+## 🚀 Quick Start (Run Offline Demo & Tests)
+
+1. **Install Python dependencies:**
+   ```bash
+   pip install -r backend/requirements.txt
+   ```
+2. **Launch the 1-Command Live Showcase** (or double-click `run_demo.bat` on Windows):
+   ```bash
+   python scripts/demo_runner.py
+   ```
+   Opens `http://127.0.0.1:5000` with 2 seeded ponds, 8-hour diurnal trends, live simulated LoRa telemetry, CSV export, and feeding/aeration advisories.
+3. **Run Verification & Physics Checks:**
+   ```bash
+   python backend/system_check.py
+   python backend/buoyancy_calc.py
+   python -m unittest discover -s tests -v
+   ```
+
+👉 Full endpoint & environment reference: [docs/api-reference.md](docs/api-reference.md)
+
+---
+
 ## 📂 Repository Structure
 
 ```text
 PondSense/
 ├── docs/
 │   ├── research/          # Research papers, competitive analysis & PDF logs
-│   ├── daily-logs/        # Daily committed engineering logs (Day-01.md, Day-02.md, ...)
-│   └── bom/               # Bill of materials and supplier links
-├── cad/                   # Autodesk Fusion 360 parametric models (.f3d, .step, .stl)
-├── firmware/              # Microcontroller C++ code (Arduino / PlatformIO)
-│   ├── node/              # Floating buoy sensor sampling & LoRa TX
-│   └── gateway/           # Base station receiver & serial/MQTT forwarder
-├── backend/               # Python Flask telemetry server & alert engine
-├── dashboard/             # Mobile-friendly web dashboard UI
-├── tests/                 # Unit tests for firmware algorithms & backend
+│   ├── hardware/          # Electrical schematics & power management netlist
+│   ├── manufacturing/     # Watertight PETG slicing guide & buoyancy report
+│   ├── deployment/        # 4-stage Field Deployment & Calibration SOP
+│   ├── daily-logs/        # Daily engineering logs (Day-01.md ... Day-25.md)
+│   ├── bom/               # Bill of materials and supplier links
+│   └── api-reference.md   # REST API endpoints & environment variable docs
+├── cad/                   # Fusion 360 renders & STEP models
+├── firmware/              # Microcontroller C++ code (ESP32 Arduino)
+│   ├── node/              # Sensor drivers, 3-pt pH NVS cal, LoRa 865MHz & WDT
+│   └── gateway/           # 24/7 LoRa receiver, CRC16, piezo alarm & JSON bridge
+├── backend/               # Flask API, SQLite, advisory engine, MQTT & alerts
+├── dashboard/             # Mobile-responsive multi-pond web UI + Chart.js
+├── scripts/               # Showcase launcher (demo_runner.py)
+├── tests/                 # Automated unit & API test suite (24 tests)
+├── run_demo.bat           # Windows double-click demo launcher
 └── README.md
 ```
 
@@ -177,6 +205,7 @@ Every step of the design, modeling, and coding journey is documented day by day:
 - [Day 22: One-Command Live Demo Launcher & Showcase Preparation](docs/daily-logs/Day-22.md)
 - [Day 23: Hydrostatic Buoyancy Physics, Filament Cost Budget & CAD Export Audit](docs/daily-logs/Day-23.md)
 - [Day 24: API Input Validation, CSV Hardening & Security Audit](docs/daily-logs/Day-24.md)
+- [Day 25: Quick-Start Documentation, REST API Reference & README Polish](docs/daily-logs/Day-25.md)
 - *Upcoming logs committed daily.*
 
 ---
